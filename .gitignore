@@ -1,0 +1,39 @@
+# Template outputs
+.ai/out/
+.ai/metrics/
+
+# Python
+.venv/
+venv/
+__pycache__/
+*.pyc
+.pytest_cache/
+.ruff_cache/
+.mypy_cache/
+*.egg-info/
+
+# Node
+node_modules/
+
+# Build output
+dist/
+build/
+coverage/
+
+# OS / editor
+.DS_Store
+Thumbs.db
+
+# Secrets / environment
+.env
+.env.*
+!.env.example
+
+# Local AST index
+.cocoindex/
+
+# Models & local databases / datasets
+*.gguf
+*.parquet
+*.sqlite
+*.db

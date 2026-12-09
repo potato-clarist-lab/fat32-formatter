@@ -1,0 +1,40 @@
+# Example pyproject.toml for a Python project made from this template.
+# Copy it to the repo root and change name, dependencies and Python version.
+# Matching checks for .ai/config.ps1:
+#   $CheckCmds = @('ruff check src tests', 'ruff format --check src tests', 'basedpyright', 'pytest -q')
+
+[project]
+name = "my-app"
+version = "0.1.0"
+requires-python = ">=3.12"
+dependencies = []
+
+[project.optional-dependencies]
+dev = ["pytest>=8", "ruff>=0.5", "basedpyright>=1.18"]
+
+[build-system]
+requires = ["setuptools>=69"]
+build-backend = "setuptools.build_meta"
+
+[tool.setuptools.packages.find]
+where = ["src"]
+
+[tool.ruff]
+line-length = 100
+target-version = "py312"
+src = ["src", "tests"]
+# extend-exclude adds to ruff's defaults (.venv, build, ...). Never use `exclude`, it replaces them.
+extend-exclude = ["work", ".ai"]
+
+[tool.ruff.lint]
+select = ["E", "F", "W", "I", "UP", "B"]
+
+[tool.pytest.ini_options]
+testpaths = ["tests"]
+pythonpath = ["src"]
+
+[tool.basedpyright]
+pythonVersion = "3.12"
+typeCheckingMode = "standard"
+include = ["src", "tests"]
+exclude = [".venv", "work", ".ai", "**/__pycache__", "build", "dist"]
