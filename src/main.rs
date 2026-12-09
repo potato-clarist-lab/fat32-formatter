@@ -14,7 +14,7 @@ mod volume;
 #[cfg(windows)]
 fn main() {
     if let Err(error) = gui::run() {
-        native_windows_gui::error_message("USB Formatter", &error.to_string());
+        gui::show_error("USB Formatter", &error.to_string());
     }
 }
 

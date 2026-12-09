@@ -13,3 +13,4 @@ feature: F001
 | TASK-005 | Fix the portable executable launch |
 | TASK-006 | Set up self-hosted PR checks and GitHub Windows releases |
 | TASK-007 | Verify and harden physical USB formatting |
+| TASK-008 | Modernize the GUI with Slint |
