@@ -12,8 +12,10 @@ concurrency:
 
 jobs:
   guardrails:
-    # 可依專案負載改為 [self-hosted, Linux, heavy]
-    runs-on: [self-hosted, Linux, light]
+    # Public repo: org self-hosted runners are not allowed for public repos
+    # (runner group allows_public_repositories=false), so use GitHub-hosted
+    # runners — free for public repositories.
+    runs-on: ubuntu-latest
 
     steps:
       - name: Checkout repository
