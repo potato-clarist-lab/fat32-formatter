@@ -1,7 +1,7 @@
 name: PR CI
 
 on:
-  pull_request_target:
+  pull_request:
     types: [opened, synchronize, reopened, ready_for_review]
   push:
     branches: [main, 'codex/**']
@@ -15,15 +15,24 @@ concurrency:
 
 jobs:
   check:
-    # The local runner only executes code from branches in this repository.
-    if: github.event_name != 'pull_request_target' || github.event.pull_request.head.repo.full_name == github.repository
-    runs-on: self-hosted
+    # Public repo: org self-hosted runners are not allowed for public repos
+    # (runner group allows_public_repositories=false), so use GitHub-hosted
+    # runners — free for public repositories. Windows, because the formatter's
+    # real code is behind cfg(windows) and would not be checked on Linux.
+    runs-on: windows-2025
     timeout-minutes: 15
+    defaults:
+      run:
+        shell: pwsh
     steps:
       - uses: actions/checkout@9f698171ed81b15d1823a05fc7211befd50c8ae0 # v6.0.3
         with:
-          ref: ${{ github.event.pull_request.head.sha || github.sha }}
           persist-credentials: false
+      - name: Prepare Rust MSVC
+        run: |
+          rustup toolchain install stable-x86_64-pc-windows-msvc --profile minimal --component rustfmt --component clippy
+          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+          rustup default stable-x86_64-pc-windows-msvc
       - name: Check formatting
         run: cargo fmt --all -- --check
       - name: Check lints
