@@ -12,8 +12,8 @@ concurrency:
 
 jobs:
   guardrails:
-    # 可依專案負載改為 [self-hosted, macOS, mac-light] 或 [self-hosted, macOS, mac-heavy]
-    runs-on: [self-hosted, macOS]
+    # 可依專案負載改為 [self-hosted, Linux, heavy]
+    runs-on: [self-hosted, Linux, light]
 
     steps:
       - name: Checkout repository
