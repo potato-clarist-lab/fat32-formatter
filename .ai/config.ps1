@@ -6,11 +6,10 @@
 # At least one command must really run, or `.\ai check` fails. npm commands with --if-present are
 # optional (skipped when package.json has no such script); without it the script is required.
 # pytest exits 5 when it collects no tests, which also fails the check.
-# [GUESS] Node project defaults below; replace with your own.
 $CheckCmds = @(
-  'npm run lint --if-present',
-  'npm run typecheck --if-present',
-  'npm test'
+  'cargo fmt --all -- --check',
+  'cargo clippy --locked --all-targets -- -D warnings',
+  'cargo test --locked'
 )
 
 # Implementers. Pick one per run:  .\ai implement F001 TASK-001 -Implementer local

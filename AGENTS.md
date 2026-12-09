@@ -4,8 +4,8 @@ Rules for every AI agent working in this repo (cloud or local). Keep this file s
 
 ## Project facts  <!-- fill in per project -->
 
-- Language / framework: `[GUESS] TypeScript + Node 20` <!-- replace -->
-- Install: `npm install`
+- Language / framework: Rust and native Win32
+- Build: `cargo build --release --locked` with the Rust MSVC toolchain and Visual Studio C++ Build Tools
 - Checks: `.\ai check` (must pass before a task counts as implemented)
 - Run every helper as `.\ai <command> [args]` from the repo root (it calls `scripts/<command>.ps1`). Commands: new-feature, new-task, check, pack-task, implement, run-task, wait, pack-review, ship, set-status, status, metrics, selftest. On macOS/Linux use `pwsh scripts/<command>.ps1`.
 - Source code: `src/`  Tests: `tests/`
@@ -34,7 +34,7 @@ If you were not told your role, assume **Implementer**.
 6. Run `.\ai check` and paste the real output in the report. Never claim a check passed without running it.
 7. If the task is ambiguous, stop and ask. A wrong guess costs more than a question.
 
-## Code conventions  <!-- fill in per project -->
+## Code conventions
 
 - Follow the style of nearby code.
 - Small functions, explicit names, no clever tricks.

@@ -1,0 +1,48 @@
+name: Windows release
+
+on:
+  push:
+    tags: ['v*']
+
+permissions:
+  contents: write
+
+concurrency:
+  group: release-${{ github.ref }}
+  cancel-in-progress: false
+
+jobs:
+  windows:
+    runs-on: windows-2025
+    timeout-minutes: 40
+    defaults:
+      run:
+        shell: pwsh
+    steps:
+      - uses: actions/checkout@9f698171ed81b15d1823a05fc7211befd50c8ae0 # v6.0.3
+        with:
+          persist-credentials: false
+      - name: Prepare Rust MSVC
+        run: |
+          rustup toolchain install stable-x86_64-pc-windows-msvc --profile minimal --component rustfmt --component clippy
+          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+          rustup default stable-x86_64-pc-windows-msvc
+      - name: Check version tag
+        run: |
+          $metadata = cargo metadata --locked --no-deps --format-version 1 | ConvertFrom-Json
+          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+          $expected = "v$($metadata.packages[0].version)"
+          if ($env:GITHUB_REF_NAME -cne $expected) { throw "Expected release tag $expected." }
+      - name: Check Windows target
+        run: .\ai check
+      - name: Build the portable executable
+        run: cargo build --release --locked
+      - name: Publish the GitHub release
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          $exe = 'build/cargo/release/usb-formatter.exe'
+          $hash = (Get-FileHash -LiteralPath $exe -Algorithm SHA256).Hash.ToLowerInvariant()
+          "$hash  usb-formatter.exe" | Set-Content -LiteralPath 'build/cargo/release/SHA256SUMS.txt' -Encoding ascii
+          $tag = $env:GITHUB_REF_NAME
+          gh release create $tag $exe 'build/cargo/release/SHA256SUMS.txt' --verify-tag --prerelease --title "USB Formatter $tag" --notes "Portable Windows x64 build. Includes FAT32, exFAT and NTFS and a Traditional Chinese and English interface."

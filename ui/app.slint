@@ -1,0 +1,855 @@
+import { Button, ComboBox, LineEdit, Palette, ProgressIndicator, ScrollView } from "std-widgets.slint";
+
+export struct PartitionRow {
+    fs: string,
+    size: string,
+    label: string,
+}
+
+export global Tr {
+    in-out property <bool> english;
+
+    public pure function t(zh: string, en: string) -> string {
+        english ? en : zh
+    }
+}
+
+global Theme {
+    out property <bool> dark: Palette.color-scheme == ColorScheme.dark;
+    out property <color> page: dark ? #202020 : #f3f3f3;
+    out property <color> card: dark ? #2b2b2b : #ffffff;
+    out property <color> border: dark ? #ffffff14 : #e5e5e5;
+    out property <color> text: Palette.foreground;
+    out property <color> muted: dark ? #c5c5c5 : #5f5f5f;
+    out property <color> accent: Palette.accent-background;
+    out property <color> accent-tint: dark ? Palette.accent-background.transparentize(0.82) : Palette.accent-background.transparentize(0.9);
+    out property <color> caution: dark ? #fce100 : #9d5d00;
+    out property <color> caution-bg: dark ? #433519 : #fff4ce;
+    out property <color> danger: dark ? #ff99a4 : #c42b1c;
+    out property <color> danger-bg: dark ? #442726 : #fde7e9;
+    out property <color> danger-button: #c42b1c;
+}
+
+component Caption inherits Text {
+    color: Theme.muted;
+    font-size: 12px;
+    wrap: word-wrap;
+}
+
+component FieldLabel inherits Text {
+    color: Theme.text;
+    font-size: 13px;
+}
+
+component Card inherits Rectangle {
+    in property <string> step;
+    in property <string> title;
+    background: Theme.card;
+    border-radius: 8px;
+    border-width: 1px;
+    border-color: Theme.border;
+
+    VerticalLayout {
+        alignment: start;
+        padding: 20px;
+        spacing: 14px;
+        HorizontalLayout {
+            spacing: 10px;
+            Rectangle {
+                width: 24px;
+                height: 24px;
+                border-radius: 12px;
+                background: Theme.accent;
+                Text {
+                    text: root.step;
+                    color: Palette.accent-foreground;
+                    font-size: 12px;
+                    font-weight: 700;
+                }
+            }
+
+            Text {
+                text: root.title;
+                color: Theme.text;
+                font-size: 15px;
+                font-weight: 600;
+                vertical-alignment: center;
+            }
+        }
+
+        @children
+    }
+}
+
+component AlertIcon inherits Rectangle {
+    in property <color> tone;
+    width: 18px;
+    height: 18px;
+    border-radius: 9px;
+    background: tone;
+    Text {
+        text: "!";
+        color: Theme.card;
+        font-size: 12px;
+        font-weight: 800;
+    }
+}
+
+component Banner inherits Rectangle {
+    in property <string> text;
+    in property <bool> danger;
+    background: danger ? Theme.danger-bg : Theme.caution-bg;
+    border-radius: 6px;
+    HorizontalLayout {
+        padding: 10px;
+        padding-left: 12px;
+        spacing: 10px;
+        VerticalLayout {
+            alignment: center;
+            AlertIcon {
+                tone: root.danger ? Theme.danger : Theme.caution;
+            }
+        }
+
+        Text {
+            text: root.text;
+            color: root.danger ? Theme.danger : Theme.caution;
+            font-size: 13px;
+            wrap: word-wrap;
+            vertical-alignment: center;
+            horizontal-stretch: 1;
+        }
+    }
+}
+
+component ModeTile inherits Rectangle {
+    in property <string> title;
+    in property <string> description;
+    in property <bool> selected;
+    in property <bool> enabled: true;
+    callback clicked();
+    border-radius: 8px;
+    border-width: selected ? 2px : 1px;
+    border-color: selected ? Theme.accent : (touch.has-hover && enabled ? Theme.muted : Theme.border);
+    background: selected ? Theme.accent-tint : Theme.card;
+    opacity: enabled ? 1 : 0.5;
+    accessible-role: radio-button;
+    accessible-checked: selected;
+    accessible-label: title;
+    accessible-description: description;
+    accessible-action-default => {
+        if enabled {
+            clicked();
+        }
+    }
+
+    touch := TouchArea {
+        enabled: root.enabled;
+        mouse-cursor: pointer;
+        clicked => {
+            root.clicked();
+        }
+    }
+
+    HorizontalLayout {
+        padding: 14px;
+        spacing: 12px;
+        alignment: start;
+        VerticalLayout {
+            alignment: start;
+            padding-top: 2px;
+            Rectangle {
+                width: 18px;
+                height: 18px;
+                border-radius: 9px;
+                border-width: root.selected ? 5px : 1.5px;
+                border-color: root.selected ? Theme.accent : Theme.muted;
+                background: Theme.card;
+            }
+        }
+
+        VerticalLayout {
+            spacing: 4px;
+            alignment: start;
+            horizontal-stretch: 1;
+            Text {
+                text: root.title;
+                color: Theme.text;
+                font-size: 14px;
+                font-weight: 600;
+                wrap: word-wrap;
+            }
+
+            Caption {
+                text: root.description;
+            }
+        }
+    }
+}
+
+component RowItem inherits Rectangle {
+    in property <int> number;
+    in property <PartitionRow> item;
+    in property <bool> selected;
+    callback clicked();
+    height: 44px;
+    border-radius: 6px;
+    border-width: 1px;
+    border-color: selected ? Theme.accent : Theme.border;
+    background: selected ? Theme.accent-tint : (touch.has-hover ? Theme.page : Theme.card);
+    accessible-role: list-item;
+    accessible-item-selected: selected;
+    accessible-label: number + ". " + item.fs + " " + item.size + " " + item.label;
+    accessible-action-default => {
+        clicked();
+    }
+
+    touch := TouchArea {
+        mouse-cursor: pointer;
+        clicked => {
+            root.clicked();
+        }
+    }
+
+    HorizontalLayout {
+        padding-left: 12px;
+        padding-right: 14px;
+        spacing: 14px;
+        Rectangle {
+            y: (parent.height - self.height) / 2;
+            width: 24px;
+            height: 24px;
+            border-radius: 6px;
+            background: root.selected ? Theme.accent : Theme.page;
+            Text {
+                text: root.number;
+                color: root.selected ? Palette.accent-foreground : Theme.muted;
+                font-size: 12px;
+                font-weight: 600;
+            }
+        }
+
+        Text {
+            text: root.item.fs;
+            color: Theme.text;
+            font-size: 14px;
+            font-weight: 600;
+            vertical-alignment: center;
+            min-width: 56px;
+        }
+
+        Text {
+            text: root.item.size;
+            color: Theme.text;
+            font-size: 14px;
+            vertical-alignment: center;
+            horizontal-stretch: 1;
+        }
+
+        Text {
+            text: root.item.label;
+            color: Theme.muted;
+            font-size: 13px;
+            vertical-alignment: center;
+            overflow: elide;
+        }
+    }
+}
+
+component DangerButton inherits Rectangle {
+    in property <string> text;
+    callback clicked();
+    height: 32px;
+    min-width: 120px;
+    border-radius: 4px;
+    background: touch.pressed ? Theme.danger-button.darker(0.2) : (touch.has-hover ? Theme.danger-button.darker(0.1) : Theme.danger-button);
+    accessible-role: button;
+    accessible-label: text;
+    accessible-action-default => {
+        clicked();
+    }
+
+    touch := TouchArea {
+        mouse-cursor: pointer;
+        clicked => {
+            root.clicked();
+        }
+    }
+
+    HorizontalLayout {
+        padding-left: 16px;
+        padding-right: 16px;
+        Text {
+            text: root.text;
+            color: white;
+            font-size: 14px;
+            font-weight: 600;
+            vertical-alignment: center;
+            horizontal-alignment: center;
+        }
+    }
+}
+
+component Dialog inherits Rectangle {
+    in property <string> title;
+    in property <bool> danger: true;
+    background: #00000080;
+
+    TouchArea { }
+
+    Rectangle {
+        width: min(460px, root.width - 48px);
+        height: body.preferred-height;
+        background: Theme.card;
+        border-radius: 8px;
+        border-width: 1px;
+        border-color: Theme.border;
+        drop-shadow-blur: 24px;
+        drop-shadow-color: #00000040;
+
+        body := VerticalLayout {
+            padding: 24px;
+            spacing: 16px;
+            HorizontalLayout {
+                spacing: 12px;
+                Rectangle {
+                    width: 32px;
+                    height: 32px;
+                    border-radius: 16px;
+                    background: root.danger ? Theme.danger-bg : Theme.caution-bg;
+                    Text {
+                        text: "!";
+                        color: root.danger ? Theme.danger : Theme.caution;
+                        font-size: 18px;
+                        font-weight: 700;
+                    }
+                }
+
+                Text {
+                    text: root.title;
+                    color: Theme.text;
+                    font-size: 18px;
+                    font-weight: 600;
+                    vertical-alignment: center;
+                    wrap: word-wrap;
+                    horizontal-stretch: 1;
+                }
+            }
+
+            @children
+        }
+    }
+}
+
+export component AppWindow inherits Window {
+    // Device step
+    in property <[string]> devices;
+    in-out property <int> device-index: -1;
+    in property <string> device-detail;
+    // Operation step: 0 formats one partition, 1 rebuilds the drive.
+    in-out property <int> mode: 0;
+    // Format settings
+    in property <[string]> targets;
+    in-out property <int> target-index: -1;
+    in property <[string]> filesystems: ["FAT32", "exFAT", "NTFS"];
+    in-out property <int> fs-index: 0;
+    in-out property <string> volume-label;
+    // Rebuild settings
+    in-out property <int> style-index: 0;
+    in property <string> style-hint;
+    in property <[PartitionRow]> rows;
+    in-out property <int> row-index: 0;
+    in-out property <string> row-size;
+    in property <bool> can-add;
+    in property <bool> can-remove;
+    in property <bool> can-move-up;
+    in property <bool> can-move-down;
+    // Footer
+    in property <bool> admin;
+    in property <bool> busy;
+    in property <string> status;
+    in property <string> problem;
+    in property <float> progress: -1;
+    in property <bool> can-apply;
+    // Dialogs
+    in property <bool> confirming;
+    in property <string> confirm-details;
+    in property <string> error-text;
+
+    callback language-changed(int);
+    callback refresh();
+    callback device-selected(int);
+    callback mode-selected(int);
+    callback target-selected(int);
+    callback format-edited();
+    callback style-selected(int);
+    callback row-selected(int);
+    callback row-edited();
+    callback add-row();
+    callback remove-row();
+    callback move-row(int);
+    callback apply();
+    callback confirm-accepted();
+    callback confirm-cancelled();
+    callback error-dismissed();
+    callback elevate();
+    // Wakes the Rust side to read messages from worker threads.
+    callback poll();
+
+    title: Tr.t("USB 格式化工具", "USB Formatter");
+    icon: @image-url("usb.svg");
+    background: Theme.page;
+    default-font-family: "Segoe UI";
+    preferred-width: 720px;
+    preferred-height: 780px;
+    min-width: 560px;
+    min-height: 520px;
+
+    VerticalLayout {
+        ScrollView {
+            vertical-stretch: 1;
+            VerticalLayout {
+                alignment: start;
+                padding: 28px;
+                padding-bottom: 20px;
+                spacing: 16px;
+
+                // Header
+                HorizontalLayout {
+                    spacing: 14px;
+                    Rectangle {
+                        width: 44px;
+                        height: 44px;
+                        border-radius: 10px;
+                        background: Theme.accent;
+                        Image {
+                            source: @image-url("usb.svg");
+                            width: 26px;
+                            height: 26px;
+                            colorize: Palette.accent-foreground;
+                        }
+                    }
+
+                    VerticalLayout {
+                        alignment: center;
+                        spacing: 2px;
+                        horizontal-stretch: 1;
+                        Text {
+                            text: Tr.t("USB 格式化工具", "USB Formatter");
+                            color: Theme.text;
+                            font-size: 22px;
+                            font-weight: 600;
+                        }
+
+                        Caption {
+                            text: Tr.t("格式化 USB 上的分割區，或重新規劃整支 USB。", "Format a partition on a USB drive, or repartition the whole drive.");
+                        }
+                    }
+
+                    VerticalLayout {
+                        alignment: center;
+                        ComboBox {
+                            width: 130px;
+                            model: ["繁體中文", "English"];
+                            current-index: Tr.english ? 1 : 0;
+                            enabled: !root.busy;
+                            selected => {
+                                root.language-changed(self.current-index);
+                            }
+                        }
+                    }
+                }
+
+                Card {
+                    step: "1";
+                    title: Tr.t("選擇 USB 裝置", "Choose a USB device");
+                    HorizontalLayout {
+                        spacing: 8px;
+                        ComboBox {
+                            horizontal-stretch: 1;
+                            model: root.devices;
+                            current-index <=> root.device-index;
+                            enabled: !root.busy && root.devices.length > 1;
+                            selected => {
+                                root.device-selected(self.current-index);
+                            }
+                        }
+
+                        Button {
+                            text: Tr.t("重新掃描", "Refresh");
+                            enabled: !root.busy;
+                            clicked => {
+                                root.refresh();
+                            }
+                        }
+                    }
+
+                    if root.device-detail != "": Caption {
+                        text: root.device-detail;
+                    }
+                }
+
+                Card {
+                    step: "2";
+                    title: Tr.t("選擇操作", "Choose what to do");
+                    HorizontalLayout {
+                        spacing: 12px;
+                        ModeTile {
+                            horizontal-stretch: 1;
+                            title: Tr.t("格式化一個分割區", "Format one partition");
+                            description: Tr.t("只清除所選分割區，其他分割區保持不變。", "Erases only the selected partition. Other partitions stay as they are.");
+                            selected: root.mode == 0;
+                            enabled: !root.busy;
+                            clicked => {
+                                root.mode-selected(0);
+                            }
+                        }
+
+                        ModeTile {
+                            horizontal-stretch: 1;
+                            title: Tr.t("重新分割整支 USB", "Repartition the whole drive");
+                            description: Tr.t("清除所有資料，再按你的配置建立新分割區。", "Erases everything, then creates the partitions you set up.");
+                            selected: root.mode == 1;
+                            enabled: !root.busy;
+                            clicked => {
+                                root.mode-selected(1);
+                            }
+                        }
+                    }
+                }
+
+                if root.mode == 0: Card {
+                    step: "3";
+                    title: Tr.t("設定格式", "Choose the format");
+                    VerticalLayout {
+                        spacing: 6px;
+                        FieldLabel {
+                            text: Tr.t("要格式化的分割區", "Partition to format");
+                        }
+
+                        ComboBox {
+                            model: root.targets;
+                            current-index <=> root.target-index;
+                            enabled: !root.busy && root.targets.length > 1;
+                            selected => {
+                                root.target-selected(self.current-index);
+                            }
+                        }
+                    }
+
+                    HorizontalLayout {
+                        spacing: 12px;
+                        VerticalLayout {
+                            spacing: 6px;
+                            horizontal-stretch: 1;
+                            FieldLabel {
+                                text: Tr.t("檔案系統", "Filesystem");
+                            }
+
+                            ComboBox {
+                                model: root.filesystems;
+                                current-index <=> root.fs-index;
+                                enabled: !root.busy;
+                                selected => {
+                                    root.format-edited();
+                                }
+                            }
+                        }
+
+                        VerticalLayout {
+                            spacing: 6px;
+                            horizontal-stretch: 2;
+                            FieldLabel {
+                                text: Tr.t("磁碟區標籤（選填）", "Volume label (optional)");
+                            }
+
+                            LineEdit {
+                                text <=> root.volume-label;
+                                placeholder-text: Tr.t("例如 USB", "e.g. USB");
+                                enabled: !root.busy;
+                                edited => {
+                                    root.format-edited();
+                                }
+                            }
+                        }
+                    }
+
+                    Banner {
+                        text: Tr.t("所選分割區內的資料會被清除。", "All data in the selected partition will be erased.");
+                    }
+                }
+
+                if root.mode == 1: Card {
+                    step: "3";
+                    title: Tr.t("設定新的分割區", "Set up the new partitions");
+                    HorizontalLayout {
+                        spacing: 12px;
+                        VerticalLayout {
+                            spacing: 6px;
+                            width: 180px;
+                            FieldLabel {
+                                text: Tr.t("分割表", "Partition table");
+                            }
+
+                            ComboBox {
+                                model: ["MBR", "GPT"];
+                                current-index <=> root.style-index;
+                                enabled: !root.busy;
+                                selected => {
+                                    root.style-selected(self.current-index);
+                                }
+                            }
+                        }
+
+                        VerticalLayout {
+                            alignment: end;
+                            Caption {
+                                text: root.style-hint;
+                                height: 32px;
+                                vertical-alignment: center;
+                            }
+                        }
+                    }
+
+                    VerticalLayout {
+                        spacing: 6px;
+                        for row[index] in root.rows: RowItem {
+                            number: index + 1;
+                            item: row;
+                            selected: index == root.row-index;
+                            clicked => {
+                                root.row-selected(index);
+                            }
+                        }
+                    }
+
+                    HorizontalLayout {
+                        spacing: 8px;
+                        alignment: start;
+                        Button {
+                            text: Tr.t("＋ 新增分割區", "+ Add partition");
+                            enabled: !root.busy && root.can-add;
+                            clicked => {
+                                root.add-row();
+                            }
+                        }
+
+                        Button {
+                            text: Tr.t("移除", "Remove");
+                            enabled: !root.busy && root.can-remove;
+                            clicked => {
+                                root.remove-row();
+                            }
+                        }
+
+                        Button {
+                            text: "↑";
+                            accessible-label: Tr.t("上移", "Move up");
+                            enabled: !root.busy && root.can-move-up;
+                            clicked => {
+                                root.move-row(-1);
+                            }
+                        }
+
+                        Button {
+                            text: "↓";
+                            accessible-label: Tr.t("下移", "Move down");
+                            enabled: !root.busy && root.can-move-down;
+                            clicked => {
+                                root.move-row(1);
+                            }
+                        }
+                    }
+
+                    if root.can-remove: Rectangle {
+                        background: Theme.page;
+                        border-radius: 6px;
+                        HorizontalLayout {
+                            padding: 12px;
+                            spacing: 12px;
+                            VerticalLayout {
+                                spacing: 6px;
+                                horizontal-stretch: 1;
+                                FieldLabel {
+                                    text: Tr.t("大小（MiB）", "Size (MiB)");
+                                }
+
+                                LineEdit {
+                                    text <=> root.row-size;
+                                    placeholder-text: Tr.t("剩餘空間", "Remaining");
+                                    input-type: number;
+                                    enabled: !root.busy;
+                                    edited => {
+                                        root.row-edited();
+                                    }
+                                }
+                            }
+
+                            VerticalLayout {
+                                spacing: 6px;
+                                horizontal-stretch: 1;
+                                FieldLabel {
+                                    text: Tr.t("檔案系統", "Filesystem");
+                                }
+
+                                ComboBox {
+                                    model: root.filesystems;
+                                    current-index <=> root.fs-index;
+                                    enabled: !root.busy;
+                                    selected => {
+                                        root.row-edited();
+                                    }
+                                }
+                            }
+
+                            VerticalLayout {
+                                spacing: 6px;
+                                horizontal-stretch: 2;
+                                FieldLabel {
+                                    text: Tr.t("標籤（選填）", "Label (optional)");
+                                }
+
+                                LineEdit {
+                                    text <=> root.volume-label;
+                                    enabled: !root.busy;
+                                    edited => {
+                                        root.row-edited();
+                                    }
+                                }
+                            }
+                        }
+                    }
+
+                    Banner {
+                        danger: true;
+                        text: Tr.t("套用後會清除整支 USB 上的所有分割區和資料。", "Applying erases every partition and all data on the USB drive.");
+                    }
+                }
+            }
+        }
+
+        // Footer
+        Rectangle {
+            background: Theme.card;
+            Rectangle {
+                y: 0;
+                height: 1px;
+                background: Theme.border;
+            }
+
+            HorizontalLayout {
+                padding-left: 28px;
+                padding-right: 28px;
+                padding-top: 14px;
+                padding-bottom: 14px;
+                spacing: 16px;
+                VerticalLayout {
+                    alignment: center;
+                    spacing: 6px;
+                    horizontal-stretch: 1;
+                    if root.problem != "" && !root.busy: Text {
+                        text: root.problem;
+                        color: Theme.caution;
+                        font-size: 13px;
+                        wrap: word-wrap;
+                    }
+                    if root.status != "": Text {
+                        text: root.status;
+                        color: Theme.muted;
+                        font-size: 13px;
+                        wrap: word-wrap;
+                    }
+                    if root.busy: ProgressIndicator {
+                        height: 4px;
+                        indeterminate: root.progress < 0;
+                        progress: max(root.progress, 0);
+                    }
+                }
+
+                VerticalLayout {
+                    alignment: center;
+                    if root.admin: Button {
+                        primary: true;
+                        min-width: 160px;
+                        text: root.mode == 0 ? Tr.t("格式化…", "Format…") : Tr.t("重建 USB…", "Rebuild drive…");
+                        enabled: root.can-apply && !root.busy;
+                        clicked => {
+                            root.apply();
+                        }
+                    }
+                    if !root.admin: Button {
+                        primary: true;
+                        text: Tr.t("以系統管理員身分重新開啟", "Restart as administrator");
+                        enabled: !root.busy;
+                        clicked => {
+                            root.elevate();
+                        }
+                    }
+                }
+            }
+        }
+    }
+
+    if root.confirming: Dialog {
+        title: root.mode == 0 ? Tr.t("確定要格式化這個分割區？", "Format this partition?") : Tr.t("確定要重建整支 USB？", "Rebuild this USB drive?");
+        Rectangle {
+            background: Theme.page;
+            border-radius: 6px;
+            VerticalLayout {
+                padding: 12px;
+                Text {
+                    text: root.confirm-details;
+                    color: Theme.text;
+                    font-size: 13px;
+                    wrap: word-wrap;
+                }
+            }
+        }
+
+        Text {
+            text: root.mode == 0 ? Tr.t("所選分割區內的所有資料會被永久清除。", "All data in the selected partition will be permanently erased.") : Tr.t("這支 USB 上的所有分割區和資料會被永久清除。", "Every partition and all data on this USB drive will be permanently erased.");
+            color: Theme.danger;
+            font-size: 13px;
+            wrap: word-wrap;
+        }
+
+        HorizontalLayout {
+            spacing: 8px;
+            alignment: end;
+            Button {
+                text: Tr.t("取消", "Cancel");
+                clicked => {
+                    root.confirm-cancelled();
+                }
+            }
+
+            DangerButton {
+                text: root.mode == 0 ? Tr.t("格式化", "Format") : Tr.t("清除並重建", "Erase and rebuild");
+                clicked => {
+                    root.confirm-accepted();
+                }
+            }
+        }
+    }
+
+    if root.error-text != "": Dialog {
+        title: Tr.t("操作未完成", "The operation did not complete");
+        Text {
+            text: root.error-text;
+            color: Theme.text;
+            font-size: 13px;
+            wrap: word-wrap;
+        }
+
+        HorizontalLayout {
+            alignment: end;
+            Button {
+                primary: true;
+                text: Tr.t("知道了", "OK");
+                clicked => {
+                    root.error-dismissed();
+                }
+            }
+        }
+    }
+}
