@@ -1,94 +1,32 @@
-name: CI Guardrails
+name: PR CI
 
 on:
-  pull_request:
+  pull_request_target:
+    types: [opened, synchronize, reopened, ready_for_review]
   push:
-    branches:
-      - main
+    branches: [main, 'codex/**']
+
+permissions:
+  contents: read
 
 concurrency:
-  group: ${{ github.workflow }}-${{ github.ref }}
+  group: ci-${{ github.event.pull_request.number || github.ref }}
   cancel-in-progress: true
 
 jobs:
-  guardrails:
-    # 可依專案負載改為 [self-hosted, macOS, mac-light] 或 [self-hosted, macOS, mac-heavy]
-    runs-on: [self-hosted, macOS]
-
+  check:
+    # The local runner only executes code from branches in this repository.
+    if: github.event_name != 'pull_request_target' || github.event.pull_request.head.repo.full_name == github.repository
+    runs-on: self-hosted
+    timeout-minutes: 15
     steps:
-      - name: Checkout repository
-        uses: actions/checkout@v4
-
-      - name: Detect project languages
-        id: detect
-        shell: bash
-        run: |
-          has_py=false
-          has_node=false
-          if [ -f "pyproject.toml" ]; then
-            has_py=true
-          fi
-          if [ -f "package.json" ]; then
-            has_node=true
-          fi
-          echo "has_py=${has_py}" >> "$GITHUB_OUTPUT"
-          echo "has_node=${has_node}" >> "$GITHUB_OUTPUT"
-
-      - name: Skip checks on template repo without project manifests
-        if: steps.detect.outputs.has_py == 'false' && steps.detect.outputs.has_node == 'false'
-        shell: bash
-        run: |
-          echo "No pyproject.toml or package.json found at repo root (e.g. template repo). Skipping checks."
-          exit 0
-
-      - name: Run Python checks (uv)
-        if: steps.detect.outputs.has_py == 'true'
-        shell: bash
-        run: |
-          set -euo pipefail
-          if ! command -v uv >/dev/null 2>&1; then
-            echo "Error: uv is not installed on this runner." >&2
-            exit 1
-          fi
-          uv sync --all-extras --dev
-          uv run ruff check
-          uv run ruff format --check
-          uv run basedpyright
-          uv run pytest -q
-
-      - name: Run TypeScript / Node checks
-        if: steps.detect.outputs.has_node == 'true'
-        shell: bash
-        run: |
-          set -euo pipefail
-          if [ -f "package-lock.json" ]; then
-            npm ci
-          else
-            npm install
-          fi
-
-          if [ -f "biome.json" ] || [ -f "biome.jsonc" ]; then
-            if [ -x "./node_modules/.bin/biome" ]; then
-              ./node_modules/.bin/biome check .
-            elif command -v biome >/dev/null 2>&1; then
-              biome check .
-            else
-              npm run lint --if-present
-            fi
-          else
-            npm run lint --if-present
-          fi
-
-          if [ -f "tsconfig.json" ]; then
-            if [ -x "./node_modules/.bin/tsc" ]; then
-              ./node_modules/.bin/tsc --noEmit
-            elif command -v tsc >/dev/null 2>&1; then
-              tsc --noEmit
-            else
-              npm run typecheck --if-present
-            fi
-          else
-            npm run typecheck --if-present
-          fi
-
-          npm test --if-present
+      - uses: actions/checkout@9f698171ed81b15d1823a05fc7211befd50c8ae0 # v6.0.3
+        with:
+          ref: ${{ github.event.pull_request.head.sha || github.sha }}
+          persist-credentials: false
+      - name: Check formatting
+        run: cargo fmt --all -- --check
+      - name: Check lints
+        run: cargo clippy --locked --all-targets -- -D warnings
+      - name: Run tests
+        run: cargo test --locked
