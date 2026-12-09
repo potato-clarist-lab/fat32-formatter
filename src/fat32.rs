@@ -86,9 +86,6 @@ impl Geometry {
             volume.write_all(&block[..count])?;
             remaining -= count as u64;
         }
-        // Clear signatures at the final sector, including a previous NTFS backup.
-        write_sectors(&mut volume, self.sectors - 1, &block[..sector])?;
-
         put32(block, 0, 0x0fff_fff8);
         put32(block, 4, 0xffff_ffff);
         put32(block, 8, 0x0fff_ffff);
@@ -181,12 +178,12 @@ mod tests {
     impl Write for Image {
         fn write(&mut self, buf: &[u8]) -> io::Result<usize> {
             assert!(self.position + buf.len() as u64 <= self.length);
-            if self.position < 128 * 1024 * 1024 {
-                self.data.set_position(self.position);
-                self.data.write_all(buf)?;
-            } else {
-                assert!(buf.iter().all(|byte| *byte == 0));
-            }
+            assert!(
+                self.position < 128 * 1024 * 1024,
+                "Unexpected write outside the metadata and test data area"
+            );
+            self.data.set_position(self.position);
+            self.data.write_all(buf)?;
             self.position += buf.len() as u64;
             Ok(buf.len())
         }

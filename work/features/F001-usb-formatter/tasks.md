@@ -12,3 +12,4 @@ feature: F001
 | TASK-004 | Bilingual native GUI and portable release |
 | TASK-005 | Fix the portable executable launch |
 | TASK-006 | Set up self-hosted PR checks and GitHub Windows releases |
+| TASK-007 | Verify and harden physical USB formatting |

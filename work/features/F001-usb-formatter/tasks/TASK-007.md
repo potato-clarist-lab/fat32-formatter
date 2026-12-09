@@ -2,7 +2,7 @@
 id: TASK-007
 feature: F001
 title: Verify and harden physical USB formatting
-status: doing
+status: implemented
 depends_on: []
 attempt: 1
 ---
@@ -16,6 +16,7 @@ Format the explicitly authorized E: USB through the existing-partition and rebui
 ## Files
 
 - `src/volume.rs`
+- `src/fat32.rs`
 - `src/storage.rs`
 - `src/storage.ps1`
 - `tests/storage.Tests.ps1`

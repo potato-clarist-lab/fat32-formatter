@@ -179,14 +179,14 @@ fn format_partition(disk: &Disk, part: &ExistingPartition, format: &Format) -> i
     let label = format.label.trim();
     let fs = format.fs.name();
     let mbr_type = format.fs.mbr_type();
-    let action = if format.fs == Filesystem::Fat32 {
+    let (action, written_serial) = if format.fs == Filesystem::Fat32 {
         let geometry = Geometry::new(part.bytes, disk.sector, part.offset)
             .ok_or_else(|| io::Error::other("Unsupported FAT32 geometry"))?;
         let volume = resolve_volume(disk, part)?;
-        volume.format(&geometry, format.fat_label())?;
-        "finish-fat32"
+        let serial = volume.format(&geometry, format.fat_label())?;
+        ("finish-fat32", Some(serial))
     } else {
-        "format"
+        ("format", None)
     };
     let current: Disk = request(json!({
         "action": action, "disk": disk, "partition": part, "fs": fs, "label": label, "mbr_type": mbr_type
@@ -201,8 +201,8 @@ fn format_partition(disk: &Disk, part: &ExistingPartition, format: &Format) -> i
                 && entry.bytes == part.bytes
         })
         .ok_or_else(|| io::Error::other("The partition geometry changed during formatting"))?;
-    if format.fs == Filesystem::Fat32 {
-        resolve_volume(&current, mounted)?.verify_mount()?;
+    if let Some(serial) = written_serial {
+        resolve_volume(&current, mounted)?.verify_mount(serial)?;
     }
     Ok(current)
 }

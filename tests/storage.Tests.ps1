@@ -19,6 +19,7 @@ $a = [pscustomobject]@{ PartitionNumber = 1; Offset = 1MB; Size = 12GB; MbrType 
 $b = [pscustomobject]@{ PartitionNumber = 2; Offset = 13GB; Size = 38GB; MbrType = 12; DriveLetter = 'X' }
 $script:mockParts = @($a, $b)
 $script:writes = [Collections.Generic.List[string]]::new()
+$script:styleAfterClear = 'RAW'
 
 function Get-Disk { $macro }
 function Get-Partition($Disk) {
@@ -32,13 +33,18 @@ function Get-Volume {
 function Clear-Disk {
     [CmdletBinding(SupportsShouldProcess)] param($InputObject, [switch]$RemoveData, [switch]$RemoveOEM)
     $script:writes.Add('clear')
-    $InputObject.PartitionStyle = 'RAW'
+    $InputObject.PartitionStyle = $script:styleAfterClear
     $InputObject.NumberOfPartitions = 0
     $script:mockParts = @()
 }
 function Initialize-Disk {
     [CmdletBinding(SupportsShouldProcess)] param($InputObject, $PartitionStyle)
     $script:writes.Add("init:$PartitionStyle")
+    $InputObject.PartitionStyle = $PartitionStyle
+}
+function Set-Disk {
+    [CmdletBinding()] param($InputObject, $PartitionStyle)
+    $script:writes.Add("set-style:$PartitionStyle")
     $InputObject.PartitionStyle = $PartitionStyle
 }
 function New-Partition {
@@ -48,6 +54,7 @@ function New-Partition {
     $script:writes.Add("new:${number}:$MbrType")
     $part = [pscustomobject]@{
         PartitionNumber = $number; Offset = $number * 20GB; Size = $Size; MbrType = $kind
+        GptType = if ($InputObject.PartitionStyle -eq 'GPT') { '{ebd0a0a2-b9e5-4433-87c0-68b6b72699c7}' } else { '' }
     }
     $script:mockParts += $part
     $InputObject.NumberOfPartitions = $number
@@ -106,5 +113,20 @@ $rebuild.disk = $result
 $created = Invoke-StorageRequest $rebuild
 if (($script:writes -join ',') -ne 'clear,init:MBR,new:1:FAT32,new:2:IFS' -or $created.partitions.Count -ne 2) {
     throw 'Rebuild did not produce the expected sequence'
+}
+
+$script:writes.Clear()
+$script:styleAfterClear = 'MBR'
+$rebuild.disk = $created
+$reused = Invoke-StorageRequest $rebuild
+if (($script:writes -join ',') -ne 'clear,new:1:FAT32,new:2:IFS') {
+    throw 'Removable MBR disk was initialized again after clearing'
+}
+$script:writes.Clear()
+$rebuild.disk = $reused
+$rebuild.style = 'GPT'
+$converted = Invoke-StorageRequest $rebuild
+if (($script:writes -join ',') -ne 'clear,set-style:GPT,new:1:,new:2:' -or $converted.style -ne 'GPT') {
+    throw 'Could not convert the cleared removable disk to GPT'
 }
 [Console]::WriteLine('Storage contract simulation passed.')

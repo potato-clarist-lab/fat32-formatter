@@ -8,8 +8,8 @@ use std::time::{Duration, SystemTime, UNIX_EPOCH};
 use windows_sys::Win32::{
     Foundation::{ERROR_INVALID_FUNCTION, ERROR_NOT_SUPPORTED},
     Storage::FileSystem::{
-        FILE_FLAG_NO_BUFFERING, FILE_SHARE_READ, FILE_SHARE_WRITE, GetVolumeInformationW,
-        IOCTL_VOLUME_GET_VOLUME_DISK_EXTENTS,
+        FILE_FLAG_NO_BUFFERING, FILE_FLAG_WRITE_THROUGH, FILE_SHARE_READ, FILE_SHARE_WRITE,
+        GetVolumeInformationW, IOCTL_VOLUME_GET_VOLUME_DISK_EXTENTS,
     },
     System::{IO::DeviceIoControl, Ioctl::*},
 };
@@ -98,7 +98,7 @@ impl VerifiedVolume {
         Ok(())
     }
 
-    pub fn format(&self, geometry: &Geometry, label: [u8; 11]) -> io::Result<()> {
+    pub fn format(&self, geometry: &Geometry, label: [u8; 11]) -> io::Result<u32> {
         let at =
             |step| move |error: io::Error| io::Error::new(error.kind(), format!("{step}: {error}"));
         let path = self
@@ -109,7 +109,7 @@ impl VerifiedVolume {
             .read(true)
             .write(true)
             .share_mode(FILE_SHARE_READ | FILE_SHARE_WRITE)
-            .custom_flags(FILE_FLAG_NO_BUFFERING)
+            .custom_flags(FILE_FLAG_NO_BUFFERING | FILE_FLAG_WRITE_THROUGH)
             .open(path)
             .map_err(at("Open raw volume"))?;
         self.verify_extent(&handle)
@@ -118,8 +118,6 @@ impl VerifiedVolume {
         self.verify_extent(&handle)
             .map_err(at("Verify locked volume extent"))?;
         control::<()>(&handle, FSCTL_DISMOUNT_VOLUME, None).map_err(at("Dismount volume"))?;
-        control::<()>(&handle, FSCTL_ALLOW_EXTENDED_DASD_IO, None)
-            .map_err(at("Enable extended volume I/O"))?;
         let serial = SystemTime::now()
             .duration_since(UNIX_EPOCH)
             .unwrap_or_default()
@@ -127,21 +125,24 @@ impl VerifiedVolume {
         geometry
             .write(&mut handle, label, serial)
             .map_err(at("Write FAT32 metadata"))?;
-        handle.sync_all().map_err(at("Flush FAT32 metadata"))
+        // The metadata writes are write-through. A cache flush addressed to the
+        // dismounted filesystem can fail with ERROR_NOT_READY after they succeed.
+        Ok(serial)
     }
 
-    pub fn verify_mount(&self) -> io::Result<()> {
+    pub fn verify_mount(&self, expected_serial: u32) -> io::Result<()> {
         let path: Vec<u16> = self.path.encode_utf16().chain([0]).collect();
         let mut last_error = io::Error::other("Windows did not mount the volume as FAT32");
         for _ in 0..12 {
             let mut filesystem = [0; 32];
+            let mut serial = 0;
             // The GUID root is NUL-terminated and the output array has the reported capacity.
             let ok = unsafe {
                 GetVolumeInformationW(
                     path.as_ptr(),
                     null_mut(),
                     0,
-                    null_mut(),
+                    &mut serial,
                     null_mut(),
                     null_mut(),
                     filesystem.as_mut_ptr(),
@@ -149,9 +150,10 @@ impl VerifiedVolume {
                 )
             };
             if ok != 0 {
-                if filesystem.starts_with(&[70, 65, 84, 51, 50, 0]) {
+                if filesystem.starts_with(&[70, 65, 84, 51, 50, 0]) && serial == expected_serial {
                     return Ok(());
                 }
+                last_error = io::Error::other("Windows did not mount the new FAT32 filesystem");
             } else {
                 last_error = io::Error::last_os_error();
             }

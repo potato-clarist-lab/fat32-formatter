@@ -101,11 +101,19 @@ function Initialize-Layout($request, $disk, $parts) {
     if (@($parts | Where-Object { $_.IsBoot -or $_.IsSystem }).Count -ne 0) {
         throw 'The disk contains a system or boot partition.'
     }
-    if ("$($disk.PartitionStyle)" -ne 'RAW') {
+    if ($parts.Count -gt 0) {
         Clear-Disk -InputObject $disk -RemoveData -RemoveOEM -Confirm:$false
         $disk = Get-Target $request.disk
     }
-    Initialize-Disk -InputObject $disk -PartitionStyle $request.style -Confirm:$false
+    if (@(Get-Parts $disk).Count -gt 0) {
+        throw 'Windows did not clear all partitions from the confirmed USB.'
+    }
+    # Some removable disks remain initialized as MBR after Clear-Disk.
+    if ("$($disk.PartitionStyle)" -eq 'RAW') {
+        Initialize-Disk -InputObject $disk -PartitionStyle $request.style -Confirm:$false
+    } elseif ("$($disk.PartitionStyle)" -ne $request.style) {
+        Set-Disk -InputObject $disk -PartitionStyle $request.style
+    }
 
     $created = @()
     foreach ($row in $request.rows) {
