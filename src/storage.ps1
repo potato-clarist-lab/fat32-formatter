@@ -197,19 +197,36 @@ function Invoke-StorageRequest($request) {
     return Export-Disk (Get-Target $request.disk)
 }
 
+# One request per input line, answered on one output line. The process stays open between
+# requests so Windows PowerShell and the Storage cmdlets load only once; it ends when stdin closes.
+$Marker = '@@usb-formatter@@ '
+$setupError = $null
 try {
     [Console]::OutputEncoding = [Text.UTF8Encoding]::new($false)
     $env:PSModulePath = Join-Path $PSHOME 'Modules'
-    Import-Module (Join-Path $PSHOME 'Modules\Storage\Storage.psd1')
-    $json = [Text.Encoding]::UTF8.GetString([Convert]::FromBase64String([Console]::ReadLine()))
-    $request = ConvertFrom-Json -InputObject $json
-    $result = if ($request.action -eq 'list') {
-        ,@(Invoke-StorageRequest $request)
-    } else {
-        Invoke-StorageRequest $request
+    # Load only the Storage cmdlets this script uses; the whole module costs most of the start-up time.
+    $storage = Join-Path $PSHOME 'Modules\Storage'
+    Update-TypeData -AppendPath (Join-Path $storage 'Storage.types.ps1xml')
+    foreach ($nested in 'Disk', 'Partition', 'Volume') {
+        Import-Module (Join-Path $storage "$nested.cdxml")
     }
-    [Console]::WriteLine((ConvertTo-Json -InputObject $result -Compress -Depth 8))
 } catch {
-    [Console]::Error.WriteLine($_.Exception.Message)
-    exit 1
+    $setupError = $_.Exception.Message
+}
+
+while ($null -ne ($line = [Console]::ReadLine())) {
+    try {
+        if ($setupError) { throw $setupError }
+        $json = [Text.Encoding]::UTF8.GetString([Convert]::FromBase64String($line))
+        $request = ConvertFrom-Json -InputObject $json
+        $result = if ($request.action -eq 'list') {
+            ,@(Invoke-StorageRequest $request)
+        } else {
+            Invoke-StorageRequest $request
+        }
+        $reply = [ordered]@{ ok = $true; result = $result }
+    } catch {
+        $reply = [ordered]@{ ok = $false; error = $_.Exception.Message }
+    }
+    [Console]::WriteLine($Marker + (ConvertTo-Json -InputObject $reply -Compress -Depth 9))
 }

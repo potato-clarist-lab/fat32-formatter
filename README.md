@@ -33,7 +33,7 @@ Use the Rust MSVC toolchain and Visual Studio C++ Build Tools.
 cargo build --release --locked
 ```
 
-Cargo puts the executable at `build/cargo/release/usb-formatter.exe`. The interface is written in [Slint](https://slint.dev) (`ui/app.slint`, Fluent style, software renderer) and `src/gui.rs` keeps the window state apart from the widgets so it can be unit tested. The app uses the Windows Storage module included with Windows and its own FAT32 formatter. The test suite checks FAT32 using 128 GiB filesystem images and exercises the Windows Storage operation contract with simulated devices.
+Cargo puts the executable at `build/cargo/release/usb-formatter.exe`. The interface is written in [Slint](https://slint.dev) (`ui/app.slint`, Fluent style, software renderer) and `src/gui.rs` keeps the window state apart from the widgets so it can be unit tested. The app uses the Windows Storage module included with Windows and its own FAT32 formatter. One Windows PowerShell process stays open while the app runs, so the Storage cmdlets load once instead of on every request. The test suite checks FAT32 using 128 GiB filesystem images and exercises the Windows Storage operation contract with simulated devices.
 
 PR checks run rustfmt, Clippy, and the tests on a GitHub-hosted Windows runner. Pushing a version tag that matches Cargo's package version builds and checks the Windows executable on GitHub and publishes it with a SHA-256 checksum in [Releases](https://github.com/potato-clarist-lab/fat32-formatter/releases).
 

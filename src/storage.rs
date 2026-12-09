@@ -7,14 +7,15 @@ use base64::{Engine, engine::general_purpose::STANDARD};
 use serde::{Deserialize, Serialize, de::DeserializeOwned};
 use serde_json::{Value, json};
 use std::ffi::{OsStr, OsString};
-use std::io::{self, Write};
+use std::io::{self, BufRead, BufReader, Write};
 use std::os::windows::{
     ffi::{OsStrExt, OsStringExt},
     process::CommandExt,
 };
 use std::path::PathBuf;
-use std::process::{Command, Stdio};
+use std::process::{Child, ChildStdin, ChildStdout, Command, Stdio};
 use std::ptr::null;
+use std::sync::Mutex;
 use windows_sys::Win32::{
     System::SystemInformation::GetSystemDirectoryW,
     UI::{
@@ -96,43 +97,113 @@ fn system_directory() -> io::Result<PathBuf> {
     Ok(PathBuf::from(OsString::from_wide(&result[..size])))
 }
 
+/// Prefix of the reply line; anything else a cmdlet prints is skipped.
+const REPLY_MARKER: &str = "@@usb-formatter@@ ";
+
+/// A Windows PowerShell process running `storage.ps1`, kept open between requests.
+struct Session {
+    child: Child,
+    input: ChildStdin,
+    output: BufReader<ChildStdout>,
+}
+
+impl Session {
+    fn start() -> io::Result<Self> {
+        let script = include_str!("storage.ps1");
+        let utf16: Vec<u8> = script.encode_utf16().flat_map(u16::to_le_bytes).collect();
+        let sys = system_directory()?;
+        let mut child = Command::new(sys.join("WindowsPowerShell/v1.0/powershell.exe"))
+            .current_dir(sys)
+            .args([
+                "-NoLogo",
+                "-NoProfile",
+                "-NonInteractive",
+                "-EncodedCommand",
+            ])
+            .arg(STANDARD.encode(utf16))
+            .creation_flags(0x0800_0000) // CREATE_NO_WINDOW
+            .stdin(Stdio::piped())
+            .stdout(Stdio::piped())
+            .stderr(Stdio::null())
+            .spawn()?;
+        let input = child.stdin.take().expect("piped child stdin");
+        let output = BufReader::new(child.stdout.take().expect("piped child stdout"));
+        Ok(Self {
+            child,
+            input,
+            output,
+        })
+    }
+
+    fn write(&mut self, payload: &str) -> io::Result<()> {
+        writeln!(self.input, "{payload}")?;
+        self.input.flush()
+    }
+
+    fn read(&mut self) -> io::Result<Reply> {
+        let mut line = String::new();
+        loop {
+            line.clear();
+            if self.output.read_line(&mut line)? == 0 {
+                return Err(io::Error::new(
+                    io::ErrorKind::UnexpectedEof,
+                    "Windows Storage stopped responding",
+                ));
+            }
+            if let Some(reply) = line.trim_end().strip_prefix(REPLY_MARKER) {
+                return Ok(serde_json::from_str(reply)?);
+            }
+        }
+    }
+}
+
+impl Drop for Session {
+    fn drop(&mut self) {
+        let _ = self.child.kill();
+        let _ = self.child.wait();
+    }
+}
+
+#[derive(Deserialize)]
+struct Reply {
+    ok: bool,
+    #[serde(default)]
+    result: Value,
+    #[serde(default)]
+    error: String,
+}
+
+static SESSION: Mutex<Option<Session>> = Mutex::new(None);
+
 fn request<T: DeserializeOwned>(request: Value) -> io::Result<T> {
-    let script = include_str!("storage.ps1");
-    let utf16: Vec<u8> = script.encode_utf16().flat_map(u16::to_le_bytes).collect();
-    let encoded_script = STANDARD.encode(utf16);
     let payload = STANDARD.encode(serde_json::to_vec(&request)?);
-    let sys = system_directory()?;
-    let mut command = Command::new(sys.join("WindowsPowerShell/v1.0/powershell.exe"));
-    let mut child = command
-        .current_dir(sys)
-        .args([
-            "-NoLogo",
-            "-NoProfile",
-            "-NonInteractive",
-            "-EncodedCommand",
-        ])
-        .arg(encoded_script)
-        .creation_flags(0x0800_0000) // CREATE_NO_WINDOW
-        .stdin(Stdio::piped())
-        .stdout(Stdio::piped())
-        .stderr(Stdio::piped())
-        .spawn()?;
-    let sent = child
-        .stdin
-        .take()
-        .expect("piped child stdin")
-        .write_all(format!("{payload}\n").as_bytes());
-    let result = child.wait_with_output()?;
-    if !result.status.success() {
-        let error = String::from_utf8_lossy(&result.stderr);
+    let mut slot = SESSION
+        .lock()
+        .unwrap_or_else(|poisoned| poisoned.into_inner());
+    // A request is only resent when it never reached a session, so no action can run twice.
+    let delivered = match slot.as_mut() {
+        Some(session) => session.write(&payload).is_ok(),
+        None => false,
+    };
+    if !delivered {
+        *slot = None;
+        slot.insert(Session::start()?).write(&payload)?;
+    }
+    let session = slot.as_mut().expect("a session received the request");
+    let reply = match session.read() {
+        Ok(reply) => reply,
+        Err(error) => {
+            *slot = None;
+            return Err(error);
+        }
+    };
+    if !reply.ok {
         return Err(io::Error::other(format!(
-            "Windows Storage {}: {}",
-            result.status,
-            error.trim()
+            "Windows Storage: {}",
+            reply.error
         )));
     }
-    sent?;
-    Ok(serde_json::from_slice(&result.stdout)?)
+    Ok(serde_json::from_value(reply.result)?)
 }
 
 pub fn list() -> io::Result<Vec<Disk>> {
@@ -275,6 +346,24 @@ pub fn execute(operation: Operation, mut progress: impl FnMut(usize, usize)) -> 
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn storage_session_survives_errors_and_answers_repeated_requests() {
+        let started = std::time::Instant::now();
+        list().expect("first listing starts the session");
+        let first = started.elapsed();
+        let error = request::<Value>(json!({"action": "format"})).unwrap_err();
+        assert!(
+            error.to_string().starts_with("Windows Storage: "),
+            "{error}"
+        );
+        let started = std::time::Instant::now();
+        list().expect("the session keeps answering after an error");
+        println!(
+            "first listing {first:?}, reused session {:?}",
+            started.elapsed()
+        );
+    }
 
     #[test]
     fn windows_storage_actions_respect_the_confirmed_scope() {
